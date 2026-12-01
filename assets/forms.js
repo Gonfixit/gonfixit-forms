@@ -91,7 +91,9 @@
 
   function show(i) {
     questions = visible();
+    var antes = step;
     step = Math.max(-1, Math.min(questions.length + 1, i));
+    $screen.setAttribute('data-dir', step < antes ? 'back' : 'fwd');
     var html = step === -1 ? welcome() : step < questions.length ? question(questions[step]) : step === questions.length ? review() : thanks();
     $screen.replaceChildren(el(html));
     progress();
@@ -173,7 +175,7 @@
         return '<li><span class="q">' + esc(q.label) + '</span><span class="a">' + (a ? esc(a) : '<em>Sin responder</em>') + '</span><button type="button" data-edit="' + esc(q.key) + '">Editar</button></li>';
       }).join('') + '</ul>';
     });
-    h += '<div class="actions"><button type="button" class="btn btn--primary" id="send">Enviar el cuestionario <span class="sl">//</span></button></div><p class="status" id="status"></p></div>';
+    h += '<div class="actions"><button type="button" class="btn btn--primary' + (MODO ? ' hold' : '') + '" id="send"><span class="lbl">' + (MODO ? 'Mantén pulsado para enviar' : 'Enviar el cuestionario') + ' <span class="sl">//</span></span></button>' + (MODO ? '<p class="hint">Un segundo. Si sueltas antes, no se envía.</p>' : '') + '</div><p class="status" id="status"></p></div>';
     return h;
   }
 
@@ -260,7 +262,16 @@
   function bind() {
     var start = document.getElementById('start'); if (start) start.onclick = next;
     var ok = document.getElementById('ok'); if (ok) ok.onclick = next;
-    var send = document.getElementById('send'); if (send) send.onclick = submit;
+    var send = document.getElementById('send');
+    if (send && !MODO) send.onclick = submit;
+    if (send && MODO) {
+      // en entrevista el envío pide mantener pulsado un segundo: evita mandarlo por error con el cliente delante
+      var t = null;
+      var down = function (e) { if (send.disabled || t) return; if (e.type === 'keydown' && (e.repeat || (e.key !== ' ' && e.key !== 'Enter'))) return; e.preventDefault(); send.classList.add('is-holding'); setStatus('Sigue pulsando…'); t = setTimeout(function () { t = null; send.classList.remove('is-holding'); submit(); }, 1100); };
+      var up = function () { if (!t) return; clearTimeout(t); t = null; send.classList.remove('is-holding'); setStatus('Has soltado antes de tiempo: no se ha enviado.'); };
+      send.addEventListener('pointerdown', down); send.addEventListener('keydown', down);
+      ['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur'].forEach(function (ev) { send.addEventListener(ev, up); });
+    }
     Array.prototype.forEach.call($screen.querySelectorAll('[data-edit]'), function (b) {
       b.onclick = function () { var k = b.getAttribute('data-edit'); var i = questions.map(function (q) { return q.key; }).indexOf(k); if (i >= 0) show(i); };
     });
